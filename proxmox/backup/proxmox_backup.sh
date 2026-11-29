@@ -36,11 +36,17 @@ BACKUP_DNSMASQ=1 #1: yes, 0: no
 A_MOD_FLAGS="-rltD" #The -a flag includes -rlptgoD, but one might not want to preserve all of those when transferring to a
                     #network storage (e.g., disabling -p, -g, and -o is useful to let Synology NASs keep default shared folder
                     #permissions)
-PERM_FLAGS="--no-p --no-g" #As suggested in rsync manual, this should stress mantaining the destination
-                           #permissions and group ownership (changing the -a flag as made above didn't bring correct
-                           #inheritance of Synology's ACLs). However, it still doesn't seem to guarantee Synology's ACL
-                           #are kept in the destination folder...
-FUNC_FLAGS="-z --progress" #Add --dry-run here for testing
+PERM_FLAGS="--no-o --no-g --no-p" #As suggested in rsync manual, this should stress mantaining the destination's user and group
+                           #ownerships and permissions, given that changing the -a flag as made above didn't lead to correct
+                           #inheritance of Synology shared folder ACLs. However, this still doesn't seem to guarantee those ACLs
+                           #are kept entirely in the destination folder...
+FUNC_FLAGS="--progress" #Add --dry-run here for testing. You may add -z (--compress) for compressing the data before sending;
+                        #HOWEVER, remember that you will be probably sending over VM backup images that are already compressed
+                        #(e.g., .zst files). Thus, compressing them further would likely just add computational overhead without
+                        #any benefits, ultimately reducing transfer rates. I actually tested this option, and this seems to be
+                        #the case, even decreasing transfer rates by 50% in my tests. There's also this answer on Stack Exchange
+                        #that supports this idea:
+                        #https://unix.stackexchange.com/questions/188737/does-compression-option-z-with-rsync-speed-up-backup#comment995533_292020 
 
 #--------------------(do not change anything below this line)--------------------
 
@@ -64,6 +70,12 @@ fi
 
 # Mark the beginning of the script portion to be logged
 {
+#--------------------------------------------------------------------------------
+# DETECT AND PRINT LOG BEGINNING DATE (also to calculate backup running time at the end)
+echo "-------------------------------------------------------------------------------------------"
+echo "INFO: Backup starting at $(date)"
+echo "-------------------------------------------------------------------------------------------"
+START_DT_S=$(date +%s)
 
 #--------------------------------------------------------------------------------
 # FIRST CHECKS
@@ -92,7 +104,7 @@ fi
 # read -p ""
 
 if (( BACKUP_INTERFACES == 1 )); then
-    echo "Copying interfaces file and interfaces.d..."
+    echo "INFO: Copying interfaces file and interfaces.d to local temporary folder..."
 
     if [[ -f /etc/network/interfaces ]]; then
         cp /etc/network/interfaces "$NETWORK_FILES_TEMP_PATH" ||
@@ -111,7 +123,7 @@ if (( BACKUP_INTERFACES == 1 )); then
 fi
 
 if (( BACKUP_DNSMASQ == 1 )); then
-    echo "Copying dnsmasq configuration..."
+    echo "INFO: Copying dnsmasq configuration to local temporary folder..."
 
     if [[ -f /etc/dnsmasq.conf ]]; then
         cp /etc/dnsmasq.conf "$NETWORK_FILES_TEMP_PATH/" ||
@@ -134,7 +146,7 @@ fi
 # Note: The :: syntax identifies an rsync daemon module, not an ordinary filesystem path or SSH destination.
 #       While "::" is compatible with Synology NASs (when "rsync" transfers are enabled in settings), the simpler ":" is
 #       the one to use for SSH/SFTP storage targets.
-echo "--------------------------------------------------------------------------"
+echo "-------------------------------------------------------------------------------------------"
 echo "INFO: Starting network files backup with rsync..."
 
 rsync $A_MOD_FLAGS $PERM_FLAGS $FUNC_FLAGS \
@@ -161,13 +173,14 @@ elif (( RSYNC_EXIT_CODE > 0 )); then
 fi
 
 echo "INFO: Network files backup with rsync ended (check above for any issues)."
-echo "--------------------------------------------------------------------------"
+echo "-------------------------------------------------------------------------------------------"
 
 # # DECOMMENT FOR DEBUGGING:
 # echo "Press Enter to remove $NETWORK_FILES_TEMP_PATH..."
 # read -p ""
 
 # Remove network local temporary path
+echo "INFO: Removing local temporary network backup folder..."
 rm -R "$NETWORK_FILES_TEMP_PATH"
 
 
@@ -233,6 +246,15 @@ fi
 # LOG EVERYTHING TO FILE - Mark the end of the script portion to be logged and write the log to file with "tee"
 # Added 2>&1 to redirect standard error to standard output and make tee logging it too. So, if
 # the Python script encounters errors while executing, these will be reported in the log file!
+
+# Calculate and print total backup duration
+# Note: / (division) returns the quotient (as an integer), discarding any fractional part (truncating toward zero);
+#       % (modulo) returns the remainder of the integer division.
+RUNTIME=$(( $(date +%s) - START_DT_S ))
+HOURS=$((RUNTIME / 3600)); MINUTES=$(( (RUNTIME % 3600) / 60 )); SECONDS=$(( (RUNTIME % 3600) % 60 ));
+echo   "INFO: Backup ending at $(date)"
+printf "      Total duration: %02d:%02d:%02d (hh:mm:ss)\n" "$HOURS" "$MINUTES" "$SECONDS"
+echo "-------------------------------------------------------------------------------------------"
 
 } 2>&1 | tee "${LOG_PATH}/${LOG_FNAME}"
 
