@@ -2,10 +2,11 @@
 
 Clean up previous installations, if needed. Use _purge_, not _remove_, to ensure clean up scripts are executed after removing the packages.
 ```bash
-apt list --installed | grep nvidia # Check if NVIDIA drivers are already installed (if not, don't run the following command)
-sudo apt purge 'nvidia-*' 'libnvidia-*' 'linux-objects-nvidia-*' # Purge all packages related to a specific version of the drivers
-                                                                 # (e.g., ending with "580"). Surely, DO NOT PURGE kernel-related ones (e.g.,
-                                                                 # "linux-firmware", "linux-signature")
+apt list --installed | grep nvidia # Check if NVIDIA drivers are already installed (if not, don't run the subsequent command)
+
+# Purge all packages related to a specific version of the drivers (e.g., ending with "580"). For extra caution, DO NOT PURGE
+# kernel-related ones (e.g., "linux-firmware", "linux-signature")
+sudo apt purge 'nvidia-*' 'libnvidia-*' 'linux-objects-nvidia-*' 'linux-modules-nvidia-*'
 ```
 
 Check that all the intended packages have actually been removed. Only linux-firmware (i.e., kernel-related) and linux-signature nvidia packages (secure-boot related, I guess) should remain.
