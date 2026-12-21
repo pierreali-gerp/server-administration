@@ -13,7 +13,9 @@ set -o pipefail
 #  - Remember to set proper permissions on the password file (.secret) with "chmod 600" before running;
 #  - This script requires "sshpass" to run; you need to install it with "apt install sshpass" beforehand;
 #  - This script can be run as a NON-ROOT user on non-heavily-customized Proxmox
-#    configurations, and you should always do so!!!
+#    configurations, and you should always do so whenever possible!!!
+#  - The first time you run this script on a server, test it with the "--dry-run" option included in the
+#    FUNC_FLAGS variable to ensure the correct origin and backup destination paths have been selected!
 
 # TARGET_STORAGE definitions:
 TS_IP="xxx.xxx.xxx.xxx"
