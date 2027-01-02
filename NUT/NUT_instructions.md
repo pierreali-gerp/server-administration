@@ -8,10 +8,12 @@ In NUT we mainly distinguish two kinds of systems, as defined in the official do
 
 ## 1. NUT installation and UPS connection check
 
-### Install NUT on Ubuntu (or Debian)
+### Install NUT
+All examples below assume the primary system features an Ubuntu (or Debian) OS, but NUT is straightly available from the official repositories of many Linux distributions.
 ```bash
 sudo apt install nut nut-monitor nut-cgi
 ```
+The `nut-monitor` and `nut-cgi` packages provide UPS graphical and web monitoring interfaces, respectively.
 
 ### Try scanning for compatible devices
 
@@ -28,14 +30,14 @@ sudo apt install libusb-1.0-0-dev
 ## 2. UPS connection configuration
 
 ### Establishing communication via the UPS's driver
-If the UPS is detected, proceed by creating a ups.conf file, as indicated [here](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html#6-2-basic-configuration). The configuration file should be created in the base path of NUT. In Ubuntu, that should be in `/etc/nut`:
+If the UPS is detected, proceed by creating a `ups.conf` file, as indicated [here](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html#6-2-basic-configuration). The configuration file should be created in the base path of NUT. In Ubuntu, that should be in `/etc/nut`:
 ```bash
 cd /etc/nut
 sudo vim ups.conf
 ```
 
 Modifichiamo il file aggiungendo queste righe nella sezione iniziale:
-```
+```ini
 [mydevice]
         driver = mydriver
         port = /dev/ttyS1
@@ -48,7 +50,7 @@ Modifichiamo il file aggiungendo queste righe nella sezione iniziale:
 * In `desc` sostituiamo una descrizione (tipicamente, l'elenco delle principali periferiche alimentate dall'UPS).
 
 **Esempio completo:**
-```
+```ini
 [riellosentineldual]
         driver = "riello_usb"
         port = "auto"
@@ -66,39 +68,39 @@ sudo upsdrvctl -D start
 ### Configurazione della lettura dei dati tramite il server upsd
 Creare l'utente tramite il quale poter leggere i dati dall'UPS e assegniamolo al gruppo `nut` (creato automaticamente durante l'installazione tramite `apt`).
 
-> **NB:** Dalle mie prove, quest'ultimo step sembrebrebbe non essere necessario, al momento, ma pare essere una "good practice" suggerita nella guida di NUT. Se ci renderemo conto che non dovesse servire, in seguito, potremo rimuoverlo senza problemi.
+> **NB:** Dalle mie prove, questo step **non sembra essere necessario**, ma pare essere una "good practice" suggerita nella guida di NUT. In generale, quindi, si può tranquillamente saltare.
 ```bash
 sudo adduser ups
 sudo usermod -aG nut ups
 ```
 
 Abilitiamo il server `upsd` tramite il quale leggeremo i dati dall'UPS. Per farlo, modifichiamo il file `/etc/nut/upsd.conf`, andando a de-commentare questa linea:
-```
+```ini
 LISTEN 127.0.0.1 3493
 ```
 Così facendo, autorizzeremo NUT a leggere le informazioni trasmesse dal driver dell'UPS sulla porta 3493 del localhost.
 
 Per consentire l'avvio del servizio di lettura dei dati, dovremo anche modificare il parametro `MODE` in `/etc/nut/nut.conf`.
-Per macchine singole e testing, settiamolo a `standalone` (potremo cambiarlo in seguito su `net-server`, una volta configurata correttamente la connessione da eventuali altre macchine).
+Per macchine singole e testing iniziale del solo sistema primario, settiamolo a `standalone`; potremo modificarlo in seguito in `netserver`, una volta configurata correttamente la connessione con il sistema primario, per consentire il monitoraggio dello stesso UPS da parte dei sistemi secondari.
 
-Ora che ne abbiamo completato la configurazione, possiamo avviare il server per leggere i dati dall'UPS:
+Ora che ne abbiamo completato la configurazione, possiamo avviare il server `upsd` per leggere i dati dall'UPS:
 ```bash
 sudo systemctl start nut-server.service
 ```
 
-**NB:** È sempre meglio utilizzare direttamente il servizio automaticamente creato da apt in fase di installazione. Se questo non dovesse funzionare nel sistema in uso (verifica lo stato con `systemctl status nut-server` dopo aver lanciato il comando di cui sopra), esegui:
+**NB:** È sempre meglio interagire direttamente con il servizio automaticamente creato da apt in fase di installazione. Se questo non dovesse funzionare (verifica prima lo stato e gli eventuali errori con `systemctl status nut-server`, dopo aver lanciato il comando di cui sopra) o se `systemctl` non dovesse essere abilitato nel sistema in uso, puoi provare ad eseguire:
 ```bash
 sudo upsd
 ```
 
 ### Test di lettura dati dall'UPS
-Ora possiamo testare la lettura dei dati dall'UPS. Cominciamo verificandone lo stato: tramite qualsiasi utente, basta eseguire il seguente comando:
+Ora possiamo testare la lettura dei dati dall'UPS. Cominciamo verificandone lo stato. Tramite qualsiasi utente, basta eseguire il seguente comando:
 ```bash
 upsc riellosentineldual@localhost ups.status
 ```
-Se tutto va bene e l'UPS è alimentato da rete, questo dovrebbe restituire "OL" (online), seguito da eventuali altre info di dettaglio.
+Se tutto va bene e l'UPS è alimentato da rete, questo dovrebbe restituire "OL" (online), seguito da eventuali altre info di dettaglio. In caso di funzionamento a batteria, il comando restituirà "OB" (on battery).
 
-Possiamo leggere tutti i dati forniti dall'UPS tramite (anche questo funziona tramite qualsiasi utente, per il momento):
+Possiamo leggere tutti i dati forniti dall'UPS tramite il seguente comando, eseguibile da qualsiasi utente:
 ```bash
 upsc riellosentineldual@localhost
 ```
@@ -109,56 +111,56 @@ upsc riellosentineldual@localhost ups.status
 upsc riellosentineldual@localhost
 ```
 
-**NB:** In caso questa prova non andasse a buon fine, sarà necessario settare i processi e i servizi nominati in precedenza per lo start automatico all'avvio (il servizio "nut-server" dovrebbe essere già enabled di default dopo l'installazione su Ubuntu).
+**NB:** In caso questa prova non andasse a buon fine, sarà necessario settare i processi e i servizi nominati in precedenza per lo start automatico all'avvio (il servizio `nut-server` dovrebbe essere già enabled di default dopo l'installazione su Ubuntu).
 
 Se la prova va a buon fine, proseguire la configurazione con le istruzioni riportate [qui](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html#6-3-configuring-automatic-shutdowns-for-low-battery-events), che vengono riassunte nella sezione successiva.
 
 ## 3. Configuring automatic shutdowns for low battery events
 
 First, define a user to monitor the UPS in `/etc/nut/upsd.users`:
-```bash
+```ini
 [monuser]
         password = mypass
         upsmon primary
-        # or upsmon secondary
 ```
 
-> **NB:** Use `upsmon secondary`, instead, if this user is defined for monitoring the UPS from other devices than that physically connected via USB.
-> Check that the file above has the recommended ownership (`root:nut`) and permissions (readable by the group and not by the world and writable only by root). This file contains passwords that could be used by an attacker to start a shutdown, so keep it secure!
+> **Note:** You will use `upsmon secondary`, instead, to define users for monitoring the UPS from other devices than that physically connected via USB.
+> Check that the file above has the recommended ownership (`root:nut`) and permissions (readable by the group and not by the world and writable only by root, i.e., `640`). This file contains passwords that could be used by an attacker to start a shutdown, so keep it secure!
 
-Reload the upsd service to incorporate the change:
-```
+Reload the upsd service to incorporate the change (`upsd.service` is an alias for `nut-server.service`):
+```bash
 sudo systemctl reload upsd.service
 ```
 > As with the `nut-server` service, if the above doesn't work (it _should_ on Ubuntu), run `sudo upsd -c reload`.
 
-Create a MONITOR directive for `upsmon` by modifying `/etc/nut/upsmon.conf` **(the same remark for file ownership and permissions made for _upsd.users_ applies here too!)**. To do so, add one of the following lines to the file:
-```
-# Since this system is the UPS manager (i.e., it’s connected to this UPS directly and can manage it using a suitable NUT driver), its upsmon is the primary:
-
+Create a MONITOR directive for `upsmon` by modifying `/etc/nut/upsmon.conf` **(the same remark for file ownership and permissions made above for _upsd.users_ applies here too!)**. To do so, add the following directive to the file:
+```ini
+# Since this system is the UPS manager (i.e., it’s connected to this UPS directly and can manage it
+# using a suitable NUT driver), its upsmon is the primary:
 MONITOR myupsname@mybox 1 monuser mypass primary
 
-# Full example:
+# Full example (mybox is the localhost because the upsd server to be monitored is running on this
+# machine):
 MONITOR riellosentineldual@localhost 1 monuser mypass primary
 ```
 
 On the same file, check that a POWERDOWNFLAG location is set for upsmon. In `upsmon.conf`, add a `POWERDOWNFLAG` directive with a filename. The upsmon will create this file when the UPS needs to be powered off during a power failure when low battery is reached. By default, this directive should be set to the following in the sample configuration file (but check considerations [here](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html#power-off-flag-file) to change it to a safer location, like in the `/run` path):
-```
+```ini
 POWERDOWNFLAG /etc/killpower
 ```
-> Note that moving the POWERDOWNFLAG to the _/run_ path shouldn't be necessary as upsmon (i.e., `nut-monitor.service`) will clear that file every time it starts (thus, on every system boot too).
+> Note that moving the POWERDOWNFLAG to the _/run_ path shouldn't be necessary as upsmon (i.e., `nut-monitor.service`) will clear that file every time it starts (thus, on every system boot too). However, if you decide to move it to the _/run_ path, do it into a subfolder with ownership `root:nut` and permissions `640`. 
 
 Still in `upsmon.conf`, add a directive that tells upsmon how to shut down your system. This example seems to work on most systems (and it is set by default in `upsmon.conf` likely for this reason):
-```
+```ini
 SHUTDOWNCMD "/sbin/shutdown -h +0"
 ```
 **Notice the presence of "quotes" here to keep it together.**
 
-Start the upsmon (more precisely, _nut-monitor_) service:
-```
+Start the `upsmon` (an alias for `nut-monitor`) service:
+```bash
 sudo systemctl start upsmon.service
 ```
-> As usual, if the above doesn't work (it _should_ on Ubuntu), run `sudo upsmon` instead.
+> As usual, if the above doesn't work (though it _should_ on Ubuntu), run `sudo upsmon` instead.
 
 Look for messages in the service status and system journal indicating success:
 ```bash
@@ -194,7 +196,7 @@ User monuser@127.0.0.1 logged into UPS [myupsname]
 
 Follow the instructions [here](https://networkupstools.org/docs/user-manual.chunked/Configuration_notes.html#testing-shutdowns) to perform some basic tests on the primary system and verify its current _standalone_ configuration works.
 
-**NB:** Ensure any secondary systems powered by the UPS are powered off _before_ attempting the FSD procedure at this point: NUT still has to be configured for them, and it is still operating in _standalone_ mode on the primary system!
+**NB:** Ensure any secondary systems powered by the UPS are powered off _before_ attempting the Full Shut Down (FSD) procedure at this point: NUT still has to be configured for them, and it is still operating in _standalone_ mode on the primary system!
 
 ## 4. Switching from _standalone_ to a _netserver_ configuration
 
@@ -270,13 +272,37 @@ upsc -c riellosentineldual@localhost
 ```
 The journal should show successful logins for the secondary monitoring accounts, and `upsc -c` should list the connected monitoring clients.
 
-### Shutdown coordination (suggested by ChatGPT; still to be done and reviewed as appropriate, based on the secondary systems we have: Proxmox and workstations!)
+### Shutdown coordination
 
-No mandatory changes to `/etc/nut/ups.conf` or `/etc/nut/upsmon.conf` are required. The local monitor must retain its `primary` role, shutdown command and `POWERDOWNFLAG`.
+No mandatory changes to `/etc/nut/ups.conf` or `/etc/nut/upsmon.conf` are required.
 
-However, review `HOSTSYNC`, `FINALDELAY` and the UPS output shutdown delay, if supported, once all secondary systems are configured. `HOSTSYNC` is the maximum time the primary waits for secondary monitors to disconnect after setting FSD, not a guarantee that their operating systems have finished shutting down. Ensure there is sufficient battery runtime for all machines to complete their shutdown before the UPS cuts output power. This is particularly important if the setup includes Proxmox secondary systems: allow a few minutes for each VM (2-3 minutes should be safe enough) to be powered off. Consider **triggering shutdown earlier using `upssched`** or **changing the low battery threshold from UPS settings to a safer threshold**, leaving enough time for a safe shutdown of all connected devices.
+However, review `HOSTSYNC`, `FINALDELAY`, and the **UPS low battery percentage or runtime thresholds**, if supported, once all secondary systems are configured.
 
-**NB:** Before performing a simulated FSD test, replace the actual shutdown commands with harmless alternatives on the primary and every connected secondary (or disconnect the other secondary monitors). After testing, stop the monitors, clear FSD by restarting `nut-server`, remove any test power-down flags, verify that the UPS is online without FSD, and restore the production configurations before restarting the monitors. Do not reboot or shut down the primary while a test power-down flag is active.
+* `HOSTSYNC` is the maximum time the primary waits for secondary monitors (`upsmon`) to disconnect after setting FSD. By default, `upsmon` on a secondary exits shortly after initiating the OS shutdown.
+* `FINALDELAY` is an unconditional waiting time the primary waits before executing its own `SHUTDOWNCMD`, after the synchronization phase.
+* Setting a safe **UPS low battery percentage/runtime threshold** ensures sufficient battery runtime for all machines to complete their shutdown before the UPS cuts output power. Specifically, we need to set this threshold so that, when the FSD event is triggered, the remaining battery capacity allows sufficient time for `HOSTSYNC + FINALDELAY + time for primary system shutdown + additional safety margin`. On a high quality UPS, I would define an additional safety margin of \~5-10 minutes. Alternatively, you could trigger a shutdown earlier (i.e., before the UPS raises a _low battery_ event) using NUT's `upssched` functionality, but I rather set the LB event properly to keep NUT configuration less complicated.
+
+Fine tuning the above parameters is especially important if the setup includes **Proxmox secondary systems**: allow a few minutes for each VM to be powered off. **3 minutes** is the _default timeout_ of a graceful shutdown command issued by PVE when a node reboot/shutdown is requested; thus, accounting for maximum 3 minutes for each VM to shutdown + 2 minutes for the Proxmox host should be the safest solution. Of course, we need to ensure that **UPS battery capacity allows for this estimated time, given its average load.** If this is not the case, we either need to adjust our safe margins or change the default shutdown timeout for the Proxmox VMs (_3 minutes_ is kinda a long time, TBH).
+
+To guarantee enough time for Proxmox secondary systems to shut down their VMs before the primary initiates its own shutdown, the general recommendation is to keep `HOSTSYNC` to its default (so we don't have to worry about _when_ `upsmon` is actually stopped on the secondary systems) and solely rely on `FINALDELAY` to set the time before the primary's shutdown (and, lastly, the UPS's) is initiated. **Adjust the `FINALDELAY` based on the system with the longest shutdown time in your setup.** 
+
+#### Configuration example
+Thus, assuming the Proxmox secondary system needs 180 seconds tops for each of its five VMs to complete the shutdown, plus 120 seconds for the host itself, we can configure the primary's `/etc/nut/upsmon.conf` as follows:
+```ini
+HOSTSYNC 15
+FINALDELAY 1020
+```
+Consequently, configure the **UPS low battery runtime threshold** to a value higher than 17 minutes. For example, we might choose _25 minutes_ to account for additional _2 minutes_ for the primary system to shut down and another _6 minutes_ of safety margin.
+
+On the Proxmox secondary (see subsequent section), we will set these times:
+```ini
+HOSTSYNC 15
+FINALDELAY 0
+```
+This allows Proxmox to initiate its shutdown immediately while the primary waits.
+
+#### Important note
+**Before performing a simulated FSD test, replace the actual shutdown commands with harmless alternatives** on the primary and every connected secondary (or disconnect the other secondary monitors). After testing, stop the monitors, clear FSD by restarting `nut-server`, remove any test power-down flags, verify that the UPS is online without FSD, and restore the production configurations before restarting the monitors. Do not reboot or shut down the primary while a test power-down flag is active.
 
 # SECONDARY systems configuration
 
@@ -291,7 +317,7 @@ Example with Ubuntu (or Debian, including Proxmox):
 ```bash
 sudo apt install nut-client
 ```
-**Note:** The `nut-client` package provides both `upsc` and `upsmon`, which are all we need on a Linux _secondary_ system. The `nut` metapackage also installs the server components, which are not needed here. The `nut-monitor` and `nut-cgi` packages provide graphical and web monitoring interfaces, respectively, and can be omitted to reduce the installation footprint and avoid unnecessary dependencies. The `nut-monitor.service` systemd service is provided by `nut-client`, despite its name.
+**Note:** The `nut-client` package provides both `upsc` and `upsmon`, which are all we need on a Linux _secondary_ system. The `nut` metapackage also installs the server components, which are not needed here. The `nut-monitor` and `nut-cgi` packages can be omitted to reduce the installation footprint and avoid unnecessary dependencies. The `nut-monitor.service` systemd service is provided by `nut-client`, despite its name.
 
 ### 2. Set the secondary system to monitor the primary
 
@@ -307,7 +333,7 @@ MODE=netclient
 ```
 
 Create a MONITOR directive for `upsmon` by modifying `/etc/nut/upsmon.conf`. Use the NUT account created on the primary for secondary systems: _secmonuser_. Before adding credentials to this file, check its ownership and permissions (you can use `ls -l`): **it must be owned by `root:nut` and its permissions set to `640`.** 
-```
+```ini
 MONITOR riellosentineldual@192.168.100.1 1 secmonuser mysecondarypass secondary
 ```
 The value `1` indicates that this UPS supplies the secondary system, and `secondary` specifies its monitoring role.
@@ -328,7 +354,8 @@ FINALDELAY 0
 
 While the UPS is online and no FSD or critical power condition is pending, restart the upsmon (more precisely, _nut-monitor_) service:
 ```bash
-# Try with the systemctl service first (note: upsmon.service is simply an alias for nut-monitor.service):
+# Try with the systemctl service first (note: upsmon.service is simply an alias for
+# nut-monitor.service):
 sudo systemctl restart nut-monitor.service
 # If the nut-monitor.service was not installed on your platform during NUT setup, use:
 sudo upsmon
